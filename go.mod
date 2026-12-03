@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/aquasecurity/table v1.11.0
 	github.com/bytedance/sonic v1.15.5
-	github.com/charmbracelet/huh v1.0.0
+	github.com/charmbracelet/huh v1.0.1
 	github.com/charmbracelet/huh/spinner v0.0.0-20260223110133-9dc45e34a40b
 	github.com/dustinkirkland/golang-petname v0.0.0-20261016130456-fdd95a3d0543
 	github.com/liamg/tml v0.7.1
