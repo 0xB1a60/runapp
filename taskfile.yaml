@@ -2,41 +2,71 @@ version: '3'
 
 vars:
   BINARY_NAME: runapp
+  VERSION: '{{default "main" .VERSION}}'
+  LDFLAGS: -s -w -X 'main.version={{.VERSION}}'
 
 tasks:
   install-tools:
+    desc: Install the development tools (golangci-lint, gci)
     cmds:
       - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+      - go install github.com/daixiang0/gci@latest
+
+  fmt:
+    desc: Modernize and format the code, tidy go.mod
+    cmds:
+      - go mod tidy
+      - go fix ./...
+      - go fmt ./...
+      - gci write --skip-generated -s standard -s default -s "prefix(github.com/0xB1a60/runapp)" .
 
   lint:
     desc: Run lint
     cmds:
       - golangci-lint run ./...
 
+  build:
+    desc: Build the binary for this machine into bin/
+    sources:
+      - '**/*.go'
+      - '**/*.tpl'
+      - go.mod
+      - go.sum
+    generates:
+      - bin/{{.BINARY_NAME}}
+    env:
+      CGO_ENABLED: 0
+    cmds:
+      - go build -trimpath -ldflags="{{.LDFLAGS}}" -o bin/{{.BINARY_NAME}} ./cmd
+
   test:
-    desc: Run tests
+    desc: Run all tests (unit and end-to-end)
+    cmds:
+      - task: test:unit
+      - task: test:e2e
+
+  test:unit:
+    desc: Run the unit tests with the race detector
+    cmds:
+      - go test -race -count=1 $(go list ./... | grep -v '/internal$')
+
+  test:e2e:
+    desc: Run the end-to-end tests against bin/runapp (requires Docker)
     deps:
       - build
     cmds:
-      - go test -count=1 ./...
-
-  build:
-    desc: Build the Go binary
-    env:
-      CGO_ENABLED: 0
-    cmds:
-      - go build -o bin/{{.BINARY_NAME}} ./cmd
+      - go test -count=1 ./internal/
 
   build-all:
-    desc: Build Go binaries for linux/darwin amd64/arm64
-    vars:
-      VERSION: '{{default "main" .VERSION}}'
+    desc: Build release binaries for linux/darwin amd64/arm64 into release/, with checksums.txt
     env:
       CGO_ENABLED: 0
     cmds:
+      - rm -rf release
       - for:
           matrix:
             OS: [ 'linux', 'darwin' ]
             ARCH: [ 'amd64', 'arm64' ]
         cmd:
-          GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build -ldflags="-s -w -X 'main.version={{.VERSION}}'" -o release/{{.BINARY_NAME}}-{{.ITEM.OS}}-{{.ITEM.ARCH}} ./cmd
+          GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build -trimpath -ldflags="{{.LDFLAGS}}" -o release/{{.BINARY_NAME}}-{{.ITEM.OS}}-{{.ITEM.ARCH}} ./cmd
+      - cd release && if command -v sha256sum >/dev/null; then sha256sum {{.BINARY_NAME}}-*; else shasum -a 256 {{.BINARY_NAME}}-*; fi > checksums.txt
