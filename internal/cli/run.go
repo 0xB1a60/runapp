@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"regexp"
-	"syscall"
 
 	"github.com/charmbracelet/huh"
 	petname "github.com/dustinkirkland/golang-petname"
@@ -285,27 +283,12 @@ func createAndRunApp(ctx context.Context, name string, mode common.RunMode, comm
 		return err
 	}
 
-	cmd := exec.Command(os.Args[0], "background", name)
-	cmd.Env = os.Environ()
-
-	if util.IsDebug() {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-	} else {
-		cmd.Stdout = nil
-		cmd.Stderr = nil
-	}
-
-	cmd.Stdin = nil
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setsid: true, // start new session
-	}
-
-	if err := cmd.Start(); err != nil {
+	pid, err := startBackground(name)
+	if err != nil {
 		return err
 	}
 
-	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, cmd.Process.Pid))
+	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, pid))
 
 	if skipLogs {
 		return nil

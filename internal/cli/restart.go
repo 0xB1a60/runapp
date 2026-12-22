@@ -113,20 +113,39 @@ func prepareRestart(app *apps.App) error {
 }
 
 func runApp(app apps.App) error {
-	cmd := exec.Command(os.Args[0], "background", app.Name)
+	pid, err := startBackground(app.Name)
+	if err != nil {
+		return err
+	}
+
+	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, pid))
+	return nil
+}
+
+// startBackground starts the detached background process that runs the app and returns its PID
+func startBackground(name string) (int, error) {
+	cmd := exec.Command(os.Args[0], "background", name)
 	cmd.Env = os.Environ()
 
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	// the background process outlives this one: it must not hold on to our stdout/stderr
+	// (a pipe reading our output would only see EOF once the app exits)
+	if util.IsDebug() {
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+	}
+
 	cmd.Stdin = nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setsid: true, // start new session
 	}
 
 	if err := cmd.Start(); err != nil {
-		return err
+		return 0, err
 	}
-
-	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, cmd.Process.Pid))
-	return nil
+	pid := cmd.Process.Pid
+	// the process is detached, nothing waits for it
+	if err := cmd.Process.Release(); err != nil {
+		util.DebugLog("failed to release background process: %v", err)
+	}
+	return pid, nil
 }
