@@ -79,6 +79,12 @@ func runInBackground(ctx context.Context, app *apps.App, sig <-chan os.Signal) e
 	// persist that instead of this wrapper's own PID
 	app.Status = common.AppStatusRunning
 	app.PID = cmd.Process.Pid
+	app.ProcessIdentity = ""
+	if identity, err := util.ProcessIdentity(app.PID); err == nil {
+		app.ProcessIdentity = identity
+	} else {
+		util.DebugLog("cannot identify process %d: %v", app.PID, err)
+	}
 	app.ExitCode = nil
 	app.StartedAt = new(time.Now())
 	app.FinishedAt = nil // left over from a previous run when restarted

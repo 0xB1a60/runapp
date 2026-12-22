@@ -109,6 +109,7 @@ func prepareRestart(app *apps.App) error {
 	app.Status = common.AppStatusStarting
 	app.ExitCode = nil
 	app.PID = -1
+	app.ProcessIdentity = ""
 	return app.SaveToFile()
 }
 

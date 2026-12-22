@@ -8,15 +8,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xB1a60/runapp/internal/common"
+	"github.com/0xB1a60/runapp/internal/util"
 )
 
 func TestGet_CorrectsStatusOfReusedPid(t *testing.T) {
 	setupHome(t)
 
-	// the app was started long ago: a process with its PID that was created
-	// later (here: the test process, e.g. after a reboot) is not the app
-	startedAt := time.Now().Add(-24 * time.Hour)
-	saveApp(t, App{Name: "stale", Status: common.AppStatusRunning, PID: os.Getpid(), StartedAt: &startedAt})
+	// the app's process was another one: its PID now belongs to the test process (e.g. after a reboot)
+	startedAt := time.Now()
+	saveApp(t, App{Name: "stale", Status: common.AppStatusRunning, PID: os.Getpid(), ProcessIdentity: "other-boot:1234", StartedAt: &startedAt})
 
 	app, err := Get("stale")
 	require.NoError(t, err)
@@ -32,8 +32,13 @@ func TestGet_CorrectsStatusOfReusedPid(t *testing.T) {
 func TestGet_KeepsRunningAppRunning(t *testing.T) {
 	setupHome(t)
 
-	startedAt := time.Now()
-	saveApp(t, App{Name: "alive", Status: common.AppStatusRunning, PID: os.Getpid(), StartedAt: &startedAt})
+	identity, err := util.ProcessIdentity(os.Getpid())
+	require.NoError(t, err)
+
+	// the wall clock jumped since the app started (e.g. NTP sync on a device without RTC):
+	// it must not matter
+	startedAt := time.Now().Add(-24 * time.Hour)
+	saveApp(t, App{Name: "alive", Status: common.AppStatusRunning, PID: os.Getpid(), ProcessIdentity: identity, StartedAt: &startedAt})
 
 	app, err := Get("alive")
 	require.NoError(t, err)

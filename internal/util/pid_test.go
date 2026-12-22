@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -45,12 +44,27 @@ func TestKill_RejectsNonPositivePid(t *testing.T) {
 
 func TestProcessAlive(t *testing.T) {
 	pid := os.Getpid()
-	now := time.Now()
-	dayAgo := now.Add(-24 * time.Hour)
 
-	require.True(t, ProcessAlive(pid, nil))
-	require.True(t, ProcessAlive(pid, &now))
-	require.False(t, ProcessAlive(pid, &dayAgo), "a process created after startedAt reuses the pid")
-	require.False(t, ProcessAlive(999999, &now))
-	require.False(t, ProcessAlive(-1, nil))
+	identity, err := ProcessIdentity(pid)
+	require.NoError(t, err)
+	require.NotEmpty(t, identity)
+
+	again, err := ProcessIdentity(pid)
+	require.NoError(t, err)
+	require.Equal(t, identity, again, "the identity of a process is stable")
+
+	cmd := exec.Command("sleep", "5")
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	other, err := ProcessIdentity(cmd.Process.Pid)
+	require.NoError(t, err)
+
+	require.True(t, ProcessAlive(pid, identity))
+	require.True(t, ProcessAlive(pid, ""), "no recorded identity only checks the pid")
+	require.False(t, ProcessAlive(pid, other), "the pid belongs to another process now")
+	require.False(t, ProcessAlive(999999, identity))
+	require.False(t, ProcessAlive(-1, ""))
 }

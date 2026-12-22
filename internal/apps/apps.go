@@ -15,10 +15,12 @@ type App struct {
 	Mode   common.RunMode   `json:"mode" yaml:"mode"`
 	Status common.AppStatus `json:"status" yaml:"status"`
 
-	Command string   `json:"command" yaml:"command"`
-	PID     int      `json:"pid" yaml:"pid"`
-	CWD     string   `json:"cwd" yaml:"cwd"`
-	Env     []string `json:"env" yaml:"env"`
+	Command string `json:"command" yaml:"command"`
+	PID     int    `json:"pid" yaml:"pid"`
+	// ProcessIdentity tells the app's process apart from a later process with the same PID
+	ProcessIdentity string   `json:"process_identity,omitempty" yaml:"process_identity,omitempty"`
+	CWD             string   `json:"cwd" yaml:"cwd"`
+	Env             []string `json:"env" yaml:"env"`
 
 	ConfigPath string `json:"config_path" yaml:"config_path"`
 	StdoutPath string `json:"stdout_path" yaml:"stdout_path"`
@@ -60,7 +62,7 @@ func (app *App) IsCurrentRun(pid int) bool {
 
 // because runapp is daemon-less sometimes processes will be killed from the outside and runapp will show them as running
 func (app *App) checkAndCorrectStatus() {
-	if app.Status == common.AppStatusRunning && !util.ProcessAlive(app.PID, app.StartedAt) {
+	if app.Status == common.AppStatusRunning && !util.ProcessAlive(app.PID, app.ProcessIdentity) {
 		app.Status = common.AppStatusFailed
 		if app.ExitCode != nil && *app.ExitCode == 0 {
 			app.Status = common.AppStatusSuccess

@@ -3,9 +3,6 @@ package util
 import (
 	"errors"
 	"syscall"
-	"time"
-
-	"github.com/shirou/gopsutil/v4/process"
 )
 
 func PidExists(pid int) bool {
@@ -26,28 +23,21 @@ func PidExists(pid int) bool {
 	return true // some other error (like EPERM), assume it exists
 }
 
-// pidReuseTolerance absorbs the imprecision of process creation times (whole-second boot time)
-const pidReuseTolerance = 30 * time.Second
-
-// ProcessAlive reports whether the process that was started at startedAt is still alive:
-// the pid must exist and must not belong to a process created after startedAt, which
-// happens when the pid was reused (e.g. after a reboot). A nil startedAt only checks the pid.
-func ProcessAlive(pid int, startedAt *time.Time) bool {
+// ProcessAlive reports whether the process identified by pid and identity (see ProcessIdentity) is
+// still alive. A pid that exists but belongs to another process, because it was reused (e.g. after
+// a reboot), is not alive. An empty identity (not recorded) only checks the pid.
+func ProcessAlive(pid int, identity string) bool {
 	if !PidExists(pid) {
 		return false
 	}
-	if startedAt == nil {
+	if identity == "" {
 		return true
 	}
 
-	proc, err := process.NewProcess(int32(pid))
+	current, err := ProcessIdentity(pid)
 	if err != nil {
+		DebugLog("cannot identify process %d: %v", pid, err)
 		return true // cannot tell, keep the pid-only answer
 	}
-	createdAtMs, err := proc.CreateTime()
-	if err != nil {
-		return true
-	}
-	createdAt := time.UnixMilli(createdAtMs)
-	return !createdAt.After(startedAt.Add(pidReuseTolerance))
+	return current == identity
 }

@@ -66,6 +66,7 @@ func TestRunInBackground_Success(t *testing.T) {
 	require.NotNil(t, saved.StartedAt)
 	require.NotNil(t, saved.FinishedAt)
 	require.Positive(t, saved.PID)
+	require.NotEmpty(t, saved.ProcessIdentity, "the process identity is recorded to detect PID reuse")
 
 	stdout, err := os.ReadFile(app.StdoutPath)
 	require.NoError(t, err)
