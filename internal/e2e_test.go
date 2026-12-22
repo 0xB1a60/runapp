@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/0xB1a60/runapp/internal/common"
 	"github.com/stretchr/testify/require"
+
+	"github.com/0xB1a60/runapp/internal/common"
 )
 
 func TestListEmpty(t *testing.T) {
@@ -207,6 +208,8 @@ func TestFlow(t *testing.T) {
 	require.Len(t, list, 1)
 	require.Equal(t, "my-app", list[0].Name)
 	require.Equal(t, common.AppStatusRunning, list[0].Status)
+	require.Nil(t, list[0].ExitCode)
+	require.Nil(t, list[0].FinishedAt, "a running app has not finished")
 
 	// simulate onboot
 	require.NoError(t, s.container.Stop(context.Background(), nil))

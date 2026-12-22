@@ -87,6 +87,7 @@ func buildBackgroundCmd() *cobra.Command {
 			app.PID = cmd.Process.Pid
 			app.ExitCode = nil
 			app.StartedAt = new(time.Now())
+			app.FinishedAt = nil // left over from a previous run when restarted
 
 			if err := app.SaveToFile(); err != nil {
 				fmt.Println("error saving cfg", err)
