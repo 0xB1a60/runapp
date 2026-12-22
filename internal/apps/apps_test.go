@@ -50,3 +50,24 @@ func TestGet_CorrectsStatusOfDeadPid(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, common.AppStatusFailed, app.Status)
 }
+
+func TestCheckAndCorrectStatus_KeepsAResultRecordedInTheMeantime(t *testing.T) {
+	setupHome(t)
+
+	startedAt := time.Now()
+	stale := App{Name: "finishing", Status: common.AppStatusRunning, PID: 999999, StartedAt: &startedAt}
+	saveApp(t, stale)
+
+	// the background process records the result after the config was read
+	recorded := stale
+	recorded.Status = common.AppStatusSuccess
+	recorded.ExitCode = new(0)
+	require.NoError(t, recorded.SaveToFile())
+
+	stale.checkAndCorrectStatus()
+
+	app, err := Get("finishing")
+	require.NoError(t, err)
+	require.Equal(t, common.AppStatusSuccess, app.Status)
+	require.Equal(t, 0, *app.ExitCode)
+}

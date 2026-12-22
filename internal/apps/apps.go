@@ -65,6 +65,12 @@ func (app *App) checkAndCorrectStatus() {
 		if app.ExitCode != nil && *app.ExitCode == 0 {
 			app.Status = common.AppStatusSuccess
 		}
+		// the background process may have recorded the real result since the config was read:
+		// only persist the correction if the stored state is still the stale one
+		stored, err := read(app.Name)
+		if err != nil || stored.Status != common.AppStatusRunning || stored.PID != app.PID {
+			return
+		}
 		if err := app.SaveToFile(); err != nil {
 			util.DebugLog("error saving app to file: %v", err)
 		}
