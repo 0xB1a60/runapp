@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/huh/spinner"
@@ -28,8 +29,8 @@ const (
 	checkStatusCmd    = "systemctl status --user runapp-boot.service"
 )
 
-var commands = []string{
-	mvSvcCmd,
+// installCommands enable the service once its file was written to common.SystemdSvcPath
+var installCommands = []string{
 	daemonReloadCmd,
 	enableStartSvcCmd,
 }
@@ -63,6 +64,12 @@ func buildInstallOnBootCmd() *cobra.Command {
 				return err
 			}
 
+			// systemd requires an absolute ExecStart path
+			binaryPath, err := absPath(binaryPath)
+			if err != nil {
+				return err
+			}
+
 			afterBinaryPath := strings.ReplaceAll(systemdSvcTpl, "$BINARY_PATH", binaryPath)
 
 			systemdPath, err := util.ResolvePath(common.SystemdPath)
@@ -79,17 +86,9 @@ func buildInstallOnBootCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-
-				if err := util.WriteFile(systemdSvcPath, []byte(afterBinaryPath)); err != nil {
-					return err
-				}
-
-				for _, command := range commands {
-					if err := util.ExecuteCommand(command, true); err != nil {
-						util.DebugLog("failed to execute on-boot command: %v", err)
-					}
-				}
-				return nil
+				return installService(systemdSvcPath, afterBinaryPath, func(command string) error {
+					return util.ExecuteCommand(command, true)
+				})
 			}
 
 			err = spinner.New().
@@ -98,6 +97,7 @@ func buildInstallOnBootCmd() *cobra.Command {
 				Run()
 			if err != nil {
 				util.DebugLog("error in execute spinner: %v", err)
+				fmt.Println(tml.Sprintf("<yellow>Could not install the systemd service automatically: %s</yellow>", err))
 
 				// fallback to user ran commands
 				cwd, err := os.Getwd()
@@ -120,10 +120,35 @@ func buildInstallOnBootCmd() *cobra.Command {
 				if err := util.ExecuteCommand(checkStatusCmd, false); err != nil {
 					util.DebugLog("failed to execute on-boot command: %v", err)
 				}
+				return nil
 			}
+
+			fmt.Println(tml.Sprintf("<green>runapp-boot.service installed and enabled</green>"))
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&binaryPath, "binary-path", "", "path to the runapp binary")
 	return cmd
+}
+
+// installService writes the service file and enables it, failing on the first command that fails
+func installService(svcPath string, content string, execute func(command string) error) error {
+	if err := util.WriteFile(svcPath, []byte(content)); err != nil {
+		return err
+	}
+
+	for _, command := range installCommands {
+		if err := execute(command); err != nil {
+			return fmt.Errorf("%s: %w", command, err)
+		}
+	}
+	return nil
+}
+
+func absPath(value string) (string, error) {
+	resolved, err := util.ResolvePath(value)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(resolved)
 }
