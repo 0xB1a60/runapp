@@ -105,7 +105,7 @@ func buildBackgroundCmd() *cobra.Command {
 					if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
 						if status, ok := exitError.Sys().(syscall.WaitStatus); ok {
 							if !killed.Load() {
-								app.ExitCode = new(status.ExitStatus())
+								app.ExitCode = new(exitCode(status))
 								app.Status = common.AppStatusFailed
 								app.FinishedAt = new(time.Now())
 
@@ -185,4 +185,13 @@ func setKilledStatus(app *apps.App) {
 	if err := app.SaveToFile(); err != nil {
 		writeStdErr(app.StderrPath, err)
 	}
+}
+
+// exitCode returns the exit code like a shell reports it: 128+signal for a process killed by a
+// signal (WaitStatus.ExitStatus returns -1 for those)
+func exitCode(status syscall.WaitStatus) int {
+	if status.Signaled() {
+		return 128 + int(status.Signal())
+	}
+	return status.ExitStatus()
 }
