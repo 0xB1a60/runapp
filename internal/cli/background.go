@@ -37,7 +37,7 @@ func buildBackgroundCmd() *cobra.Command {
 				return err
 			}
 
-			stdoutFile, err := os.Create(app.StdoutPath)
+			stdoutFile, err := os.OpenFile(app.StdoutPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, appFilePerm)
 			if err != nil {
 				writeStdErr(app.StderrPath, err)
 				return err
@@ -48,7 +48,7 @@ func buildBackgroundCmd() *cobra.Command {
 				}
 			}(stdoutFile)
 
-			stderrFile, err := os.Create(app.StderrPath)
+			stderrFile, err := os.OpenFile(app.StderrPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, appFilePerm)
 			if err != nil {
 				writeStdErr(app.StderrPath, err)
 				return err
@@ -161,7 +161,7 @@ func buildBackgroundCmd() *cobra.Command {
 }
 
 func writeStdErr(path string, err error) {
-	stderrFile, stdErr := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	stderrFile, stdErr := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, appFilePerm)
 	if stdErr != nil {
 		fmt.Println("failed to open stderr", stdErr)
 		return

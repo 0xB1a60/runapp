@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"syscall"
 
-	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/charmbracelet/huh"
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/liamg/tml"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/0xB1a60/runapp/internal/apps"
 	"github.com/0xB1a60/runapp/internal/common"
+	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/0xB1a60/runapp/internal/tui"
 	"github.com/0xB1a60/runapp/internal/util"
 )
@@ -202,56 +202,53 @@ func commandValidateFunc(value string) error {
 	return nil
 }
 
-func createAndRunApp(ctx context.Context, name string, mode common.RunMode, command string, skipLogs bool) error {
-	util.DebugLog("Starting: %s with mode: %s and command: %s", name, string(mode), command)
+const (
+	// app directories hold the app's environment and logs, keep them private to the user
+	appDirPerm  = 0o700
+	appFilePerm = 0o600
+)
 
+// createApp (re)creates the app directory with empty log files and the app config
+func createApp(name string, mode common.RunMode, command string) (*apps.App, error) {
 	// the app directory is wiped below, an empty or invalid name would wipe
 	// the whole runapp directory (or escape it)
 	if len(name) == 0 {
-		return errors.New("name must not be empty")
+		return nil, errors.New("name must not be empty")
 	}
 	if err := nameValidateFunc(name); err != nil {
-		return err
+		return nil, err
 	}
 
 	cwd, err := os.Getwd()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	homeDir, err := util.HomeDirPath()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	runDir := path.Join(homeDir, name)
 	if err := os.RemoveAll(runDir); err != nil {
-		return err
+		return nil, err
 	}
 
-	if err := os.MkdirAll(runDir, os.ModePerm); err != nil {
-		return err
+	if err := os.MkdirAll(runDir, appDirPerm); err != nil {
+		return nil, err
 	}
 
 	stdoutPath := path.Join(runDir, common.FileStdOut)
-	stdoutFile, err := os.Create(stdoutPath)
-	if err != nil {
-		return err
-	}
-	if err := stdoutFile.Close(); err != nil {
-		return err
+	if err := createEmptyFile(stdoutPath); err != nil {
+		return nil, err
 	}
 
 	stdErrPath := path.Join(runDir, common.FileStdErr)
-	stderrFile, err := os.Create(stdErrPath)
-	if err != nil {
-		return err
-	}
-	if err := stderrFile.Close(); err != nil {
-		return err
+	if err := createEmptyFile(stdErrPath); err != nil {
+		return nil, err
 	}
 
-	app := apps.App{
+	app := &apps.App{
 		Name:       name,
 		Mode:       mode,
 		Status:     common.AppStatusStarting,
@@ -265,6 +262,24 @@ func createAndRunApp(ctx context.Context, name string, mode common.RunMode, comm
 	}
 
 	if err := app.SaveToFile(); err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+func createEmptyFile(name string) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, appFilePerm)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func createAndRunApp(ctx context.Context, name string, mode common.RunMode, command string, skipLogs bool) error {
+	util.DebugLog("Starting: %s with mode: %s and command: %s", name, string(mode), command)
+
+	app, err := createApp(name, mode, command)
+	if err != nil {
 		return err
 	}
 
@@ -293,5 +308,5 @@ func createAndRunApp(ctx context.Context, name string, mode common.RunMode, comm
 	if skipLogs {
 		return nil
 	}
-	return viewLogs(ctx, app, logs.AllLogs)
+	return viewLogs(ctx, *app, logs.AllLogs)
 }
