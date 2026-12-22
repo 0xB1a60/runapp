@@ -85,7 +85,7 @@ func buildStatusCmd() *cobra.Command {
 			if err != nil {
 				if asJson || asYaml {
 					res := map[string]string{
-						"error": "not_found",
+						"error": statusErrorCode(err),
 					}
 
 					if asJson {
@@ -161,6 +161,14 @@ func buildStatusCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("json", "yaml")
 
 	return cmd
+}
+
+// statusErrorCode is the machine readable error of the status command
+func statusErrorCode(err error) string {
+	if errors.Is(err, apps.ErrNotFound) {
+		return "not_found"
+	}
+	return "read_failed"
 }
 
 func formatEnv(values []string) string {
