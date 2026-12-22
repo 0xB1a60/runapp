@@ -2,6 +2,7 @@ package util
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,14 +26,24 @@ func TestGetShellArgs(t *testing.T) {
 			wantArgs: []string{"/usr/bin/zsh", "-c"},
 		},
 		{
-			name:     "Unknown shell",
-			shellEnv: "/unknown/shell",
-			wantArgs: nil,
+			name:     "Known shell outside /bin - homebrew zsh",
+			shellEnv: "/opt/homebrew/bin/zsh",
+			wantArgs: []string{"/opt/homebrew/bin/zsh", "-c"},
 		},
 		{
-			name:       "No SHELL env",
+			name:     "Unknown shell falls back to sh",
+			shellEnv: "/unknown/shell",
+			wantArgs: []string{"/bin/sh", "-c"},
+		},
+		{
+			name:     "Relative shell falls back to sh",
+			shellEnv: "bash",
+			wantArgs: []string{"/bin/sh", "-c"},
+		},
+		{
+			name:       "No SHELL env falls back to sh",
 			unsetShell: true,
-			wantArgs:   nil,
+			wantArgs:   []string{"/bin/sh", "-c"},
 		},
 	}
 
@@ -59,4 +70,16 @@ func TestGetShellArgs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExecuteCommand_WithoutShellEnv(t *testing.T) {
+	t.Setenv("SHELL", "")
+	require.NoError(t, os.Unsetenv("SHELL"))
+
+	out := filepath.Join(t.TempDir(), "out")
+	require.NoError(t, ExecuteCommand("echo hello > "+out, false))
+
+	b, err := os.ReadFile(out)
+	require.NoError(t, err)
+	require.Equal(t, "hello\n", string(b))
 }
