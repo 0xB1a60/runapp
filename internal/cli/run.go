@@ -56,6 +56,12 @@ func buildRunCmd() *cobra.Command {
 				return err
 			}
 
+			// without a TTY the prompt is skipped and the name stays empty:
+			// fall back to a generated name, like the prompt's placeholder does
+			if len(appName) == 0 {
+				appName = petname.Generate(3, "_")
+			}
+
 			if isSystemdUsed {
 				if !runOnBoot {
 					if value, err := tui.OnBool("Do you want your app to start on boot?"); err != nil {
@@ -198,6 +204,15 @@ func commandValidateFunc(value string) error {
 
 func createAndRunApp(ctx context.Context, name string, mode common.RunMode, command string, skipLogs bool) error {
 	util.DebugLog("Starting: %s with mode: %s and command: %s", name, string(mode), command)
+
+	// the app directory is wiped below, an empty or invalid name would wipe
+	// the whole runapp directory (or escape it)
+	if len(name) == 0 {
+		return errors.New("name must not be empty")
+	}
+	if err := nameValidateFunc(name); err != nil {
+		return err
+	}
 
 	cwd, err := os.Getwd()
 	if err != nil {
