@@ -23,6 +23,7 @@ All commands support easy to use Terminal User Interface 🧙
 * `runapp logs` - Stream the logs (stdout,stderr) of an app
 * `runapp kill` - Kill an app
 * `runapp remove` - Remove an app
+* `runapp removemany` - Remove apps (all failed or all successful)
 * `runapp install-onboot` - Set up a systemd service to automatically start `runapp` at boot
 
 ## Other
