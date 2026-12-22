@@ -16,6 +16,16 @@ var (
 )
 
 func Get(name string) (*App, error) {
+	app, err := read(name)
+	if err != nil {
+		return nil, err
+	}
+	app.checkAndCorrectStatus()
+	return app, nil
+}
+
+// read loads the app config as it is stored, without correcting its status
+func read(name string) (*App, error) {
 	homeDir, err := util.HomeDirPath()
 	if err != nil {
 		return nil, err
@@ -33,6 +43,5 @@ func Get(name string) (*App, error) {
 	if err := sonic.Unmarshal(configContent, &app); err != nil {
 		return nil, err
 	}
-	app.checkAndCorrectStatus()
 	return &app, nil
 }

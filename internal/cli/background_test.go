@@ -113,3 +113,49 @@ func TestRunInBackground_SignalStopsTheApp(t *testing.T) {
 	require.Equal(t, common.AppStatusFailed, saved.Status)
 	require.Equal(t, 128+int(syscall.SIGTERM), *saved.ExitCode)
 }
+
+func TestMarkFinished_DoesNotOverwriteANewerRun(t *testing.T) {
+	app := newTestApp(t, "true")
+
+	// the app was restarted: the new run is stored with another PID
+	newRun := *app
+	newRun.Status = common.AppStatusRunning
+	newRun.PID = 2222
+	require.NoError(t, newRun.SaveToFile())
+
+	oldRun := *app
+	oldRun.Status = common.AppStatusRunning
+	oldRun.PID = 1111
+	markFinished(&oldRun, errors.New("signal: terminated"))
+
+	saved := savedApp(t, app.Name)
+	require.Equal(t, 2222, saved.PID)
+	require.Nil(t, saved.ExitCode)
+
+	stderr, err := os.ReadFile(app.StderrPath)
+	require.NoError(t, err)
+	require.Empty(t, string(stderr), "the old run must not write into the new run's log")
+}
+
+func TestMarkFinished_DoesNotRecreateARemovedApp(t *testing.T) {
+	app := newTestApp(t, "true")
+	app.PID = 1111
+	require.NoError(t, app.SaveToFile())
+	require.NoError(t, os.RemoveAll(app.ConfigPath))
+
+	markFinished(app, nil)
+
+	require.NoDirExists(t, app.ConfigPath)
+}
+
+func TestMarkFinished_RecordsTheCurrentRun(t *testing.T) {
+	app := newTestApp(t, "true")
+	app.PID = 1111
+	require.NoError(t, app.SaveToFile())
+
+	markFinished(app, nil)
+
+	saved := savedApp(t, app.Name)
+	require.Equal(t, common.AppStatusSuccess, saved.Status)
+	require.Equal(t, 0, *saved.ExitCode)
+}

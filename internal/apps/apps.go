@@ -46,6 +46,18 @@ func (app *App) SaveToFile() error {
 	return nil
 }
 
+// IsCurrentRun reports whether the stored config still describes the run of the process with the
+// given pid: once the app is restarted, re-created or removed, a finishing older run must not
+// overwrite the new state
+func (app *App) IsCurrentRun(pid int) bool {
+	stored, err := read(app.Name)
+	if err != nil {
+		util.DebugLog("cannot read the stored config of %s: %v", app.Name, err)
+		return false
+	}
+	return stored.PID == pid
+}
+
 // because runapp is daemon-less sometimes processes will be killed from the outside and runapp will show them as running
 func (app *App) checkAndCorrectStatus() {
 	if app.Status == common.AppStatusRunning && !util.ProcessAlive(app.PID, app.StartedAt) {

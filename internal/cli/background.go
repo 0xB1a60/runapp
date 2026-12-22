@@ -115,8 +115,14 @@ func runInBackground(ctx context.Context, app *apps.App, sig <-chan os.Signal) e
 	}
 }
 
-// markFinished records the result of the app's command
+// markFinished records the result of the app's command, unless the app was restarted,
+// re-created or removed in the meantime
 func markFinished(app *apps.App, waitErr error) {
+	if !app.IsCurrentRun(app.PID) {
+		util.DebugLog("app %s (pid %d) is not the current run anymore, not recording its result", app.Name, app.PID)
+		return
+	}
+
 	app.FinishedAt = new(time.Now())
 	app.Status = common.AppStatusSuccess
 	app.ExitCode = new(0)
