@@ -3,7 +3,7 @@ package tui
 import (
 	"fmt"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 )
 
 func TextWithPlaceholder(title string, placeholder string) func() (*string, error) {
@@ -21,7 +21,7 @@ func TextWithPlaceholder(title string, placeholder string) func() (*string, erro
 					return nil
 				}).
 				Value(&value),
-		)).WithTheme(huh.ThemeBase())
+		)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 		if err := form.Run(); err != nil {
 			return nil, err
 		}

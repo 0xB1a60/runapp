@@ -4,16 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
-	"github.com/0xB1a60/runapp/internal/util"
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
 
 	"github.com/0xB1a60/runapp/internal/apps"
 	"github.com/0xB1a60/runapp/internal/common"
 	"github.com/0xB1a60/runapp/internal/tui"
+	"github.com/0xB1a60/runapp/internal/util"
 )
 
 func buildRemoveCmd() *cobra.Command {
@@ -65,12 +64,14 @@ func buildRemoveCmd() *cobra.Command {
 				doRemove, err := tui.OnBool("App is already running, do you want to remove it?")
 				if err != nil {
 					util.DebugLog("failed to create remove confirmation")
-					return errors.New(tml.Sprintf("app is running and cannot be removed. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
+					return fmt.Errorf("%s", tml.Sprintf("app is running and cannot be removed. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
 				}
 				if !doRemove {
 					return nil
 				}
-				killApp(cmd.Context(), app)
+				if err := killApp(cmd.Context(), app); err != nil {
+					return err
+				}
 			}
 			return os.RemoveAll(app.ConfigPath)
 		},
@@ -136,7 +137,7 @@ func buildRemoveManyCmd() *cobra.Command {
 
 			value, err := appStatusCategorySelect(hasSuccess, hasFailed)
 			if err != nil {
-				if errors.Is(err, huh.ErrUserAborted) || strings.Contains(err.Error(), "could not open a new TTY") {
+				if errors.Is(err, huh.ErrUserAborted) || tui.IsNoTTY(err) {
 					util.DebugLog("error while selecting app status category: %s", err)
 					return nil
 				}
@@ -174,7 +175,7 @@ func appStatusCategorySelect(hasSuccess bool, hasFailed bool) (*common.AppStatus
 			Title("Please select app status?").
 			Options(options...).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}

@@ -60,3 +60,10 @@ func TestFormatStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatStatus_UnknownStatusDoesNotPanic(t *testing.T) {
+	require.NotPanics(t, func() {
+		require.Equal(t, "weird", formatStatus("weird", nil))
+		require.Equal(t, "", formatStatus("", nil))
+	})
+}

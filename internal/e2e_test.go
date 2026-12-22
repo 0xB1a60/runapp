@@ -2,10 +2,12 @@ package internal
 
 import (
 	"context"
+	"io"
 	"testing"
 
-	"github.com/0xB1a60/runapp/internal/common"
 	"github.com/stretchr/testify/require"
+
+	"github.com/0xB1a60/runapp/internal/common"
 )
 
 func TestListEmpty(t *testing.T) {
@@ -207,6 +209,8 @@ func TestFlow(t *testing.T) {
 	require.Len(t, list, 1)
 	require.Equal(t, "my-app", list[0].Name)
 	require.Equal(t, common.AppStatusRunning, list[0].Status)
+	require.Nil(t, list[0].ExitCode)
+	require.Nil(t, list[0].FinishedAt, "a running app has not finished")
 
 	// simulate onboot
 	require.NoError(t, s.container.Stop(context.Background(), nil))
@@ -232,4 +236,29 @@ func TestFlow(t *testing.T) {
 	// get status after removal
 	list = s.listApps()
 	require.Len(t, list, 0)
+}
+
+func TestStartedAppsDoNotHoldTheOutput(t *testing.T) {
+	t.Parallel()
+
+	s := setup(t)
+	defer s.cleanUpFunc()
+
+	runRes := s.exec(`run my-app --skip-logs --command 'exit 0'`, addShellSH())
+	require.Equal(t, 0, runRes.exitCode)
+
+	// the restarted app runs for a long time: piping the output of the command that
+	// started it must not wait for the app to exit
+	for _, cmd := range []string{
+		`run other-app --skip-logs --command 'sleep 1200'`,
+		`restart my-app --skip-logs`,
+	} {
+		code, r, err := s.container.Exec(t.Context(), []string{"/bin/sh", "-c",
+			"sed -i 's/exit 0/sleep 1200/' /root/.config/runapp/my-app/config.json; " +
+				"timeout 10 /bin/sh -c '" + inContainerAppPath + " " + cmd + " | cat'"},
+			addShellSH())
+		require.NoError(t, err)
+		_, _ = io.Copy(io.Discard, r)
+		require.Equal(t, 0, code, "%q kept the pipe open (124 = timed out)", cmd)
+	}
 }

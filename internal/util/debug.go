@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	"github.com/liamg/tml"
 )
@@ -12,22 +13,18 @@ const (
 	debugEnv = "DEBUG"
 )
 
-var (
-	cachedDebug *bool
-)
+// cachedDebug is read from several goroutines
+var cachedDebug atomic.Pointer[bool]
 
 func IsDebug() bool {
-	if cachedDebug != nil {
-		return *cachedDebug
+	if cached := cachedDebug.Load(); cached != nil {
+		return *cached
 	}
 
 	val, ok := os.LookupEnv(debugEnv)
-	if !ok {
-		cachedDebug = new(false)
-	} else {
-		cachedDebug = new(strings.EqualFold(val, "true"))
-	}
-	return *cachedDebug
+	debug := ok && strings.EqualFold(val, "true")
+	cachedDebug.Store(&debug)
+	return debug
 }
 
 func DebugLog(format string, args ...any) {

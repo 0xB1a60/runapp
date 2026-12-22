@@ -30,15 +30,17 @@ func buildOnBootCmd() *cobra.Command {
 			for _, app := range list {
 				fmt.Println()
 
-				if app.Status == common.AppStatusRunning || app.Status == common.AppStatusStarting {
+				if app.Mode != common.RunModeOnBoot {
+					continue
+				}
+
+				if !shouldStartOnBoot(app) {
 					fmt.Println("application already running", app.Name)
 					continue
 				}
 
-				if app.Mode == common.RunModeOnBoot {
-					if err := runApp(app); err != nil {
-						fmt.Println(fmt.Sprintf("error while running (%s) on boot:", app.Name), err)
-					}
+				if err := runApp(app); err != nil {
+					fmt.Println(fmt.Sprintf("error while running (%s) on boot:", app.Name), err)
 				}
 			}
 			fmt.Println("Finished on-boot")
@@ -46,4 +48,11 @@ func buildOnBootCmd() *cobra.Command {
 		},
 	}
 	return cmd
+}
+
+// shouldStartOnBoot reports whether an on-boot app has to be started. The status of a running app
+// whose process is gone is already corrected when it is loaded, while an app left 'starting'
+// cannot be in the middle of starting at boot: it was interrupted before the reboot.
+func shouldStartOnBoot(app apps.App) bool {
+	return app.Mode == common.RunModeOnBoot && app.Status != common.AppStatusRunning
 }

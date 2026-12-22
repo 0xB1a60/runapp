@@ -7,12 +7,12 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
 
 	"github.com/0xB1a60/runapp/internal/apps"
 	"github.com/0xB1a60/runapp/internal/common"
+	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/0xB1a60/runapp/internal/tui"
 	"github.com/0xB1a60/runapp/internal/util"
 )
@@ -69,26 +69,17 @@ func buildRestartCmd() *cobra.Command {
 				doRestart, err := tui.OnBool("App is already running, do you want to restart it?")
 				if err != nil {
 					util.DebugLog("failed to create restart confirmation")
-					return errors.New(tml.Sprintf("app is running and cannot be restarted. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
+					return fmt.Errorf("%s", tml.Sprintf("app is running and cannot be restarted. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
 				}
 				if !doRestart {
 					return nil
 				}
-				killApp(cmd.Context(), app)
+				if err := killApp(cmd.Context(), app); err != nil {
+					return err
+				}
 			}
 
-			app.Status = common.AppStatusStarting
-			app.ExitCode = nil
-			app.PID = -1
-			if err := app.SaveToFile(); err != nil {
-				return err
-			}
-
-			if err := os.Remove(app.StderrPath); err != nil {
-				return err
-			}
-
-			if err := os.Remove(app.StdoutPath); err != nil {
+			if err := prepareRestart(app); err != nil {
 				return err
 			}
 
@@ -106,21 +97,56 @@ func buildRestartCmd() *cobra.Command {
 	return cmd
 }
 
+// prepareRestart clears the logs and the state of the previous run
+func prepareRestart(app *apps.App) error {
+	// the logs may be gone already (e.g. the previous run failed early or they were deleted)
+	for _, logPath := range []string{app.StderrPath, app.StdoutPath} {
+		if err := os.Remove(logPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+
+	app.Status = common.AppStatusStarting
+	app.ExitCode = nil
+	app.PID = -1
+	app.ProcessIdentity = ""
+	return app.SaveToFile()
+}
+
 func runApp(app apps.App) error {
-	cmd := exec.Command(os.Args[0], "background", app.Name)
+	pid, err := startBackground(app.Name)
+	if err != nil {
+		return err
+	}
+
+	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, pid))
+	return nil
+}
+
+// startBackground starts the detached background process that runs the app and returns its PID
+func startBackground(name string) (int, error) {
+	cmd := exec.Command(os.Args[0], "background", name)
 	cmd.Env = os.Environ()
 
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	// the background process outlives this one: it must not hold on to our stdout/stderr
+	// (a pipe reading our output would only see EOF once the app exits)
+	if util.IsDebug() {
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+	}
+
 	cmd.Stdin = nil
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setsid: true, // start new session
 	}
 
 	if err := cmd.Start(); err != nil {
-		return err
+		return 0, err
 	}
-
-	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, cmd.Process.Pid))
-	return nil
+	pid := cmd.Process.Pid
+	// the process is detached, nothing waits for it
+	if err := cmd.Process.Release(); err != nil {
+		util.DebugLog("failed to release background process: %v", err)
+	}
+	return pid, nil
 }

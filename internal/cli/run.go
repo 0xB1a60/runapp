@@ -5,19 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"regexp"
-	"syscall"
 
-	"github.com/0xB1a60/runapp/internal/logs"
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
 
 	"github.com/0xB1a60/runapp/internal/apps"
 	"github.com/0xB1a60/runapp/internal/common"
+	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/0xB1a60/runapp/internal/tui"
 	"github.com/0xB1a60/runapp/internal/util"
 )
@@ -54,6 +52,12 @@ func buildRunCmd() *cobra.Command {
 					return nil
 				}
 				return err
+			}
+
+			// without a TTY the prompt is skipped and the name stays empty:
+			// fall back to a generated name, like the prompt's placeholder does
+			if len(appName) == 0 {
+				appName = petname.Generate(3, "_")
 			}
 
 			if isSystemdUsed {
@@ -98,12 +102,14 @@ func buildRunCmd() *cobra.Command {
 					doRestart, err := tui.OnBool("App is already running, do you want to kill it?")
 					if err != nil {
 						util.DebugLog("failed to create run confirmation")
-						return errors.New(tml.Sprintf("app is already running. Use <magenta>runapp kill %s</magenta> to stop it", appName))
+						return fmt.Errorf("%s", tml.Sprintf("app is already running. Use <magenta>runapp kill %s</magenta> to stop it", appName))
 					}
 					if !doRestart {
 						return nil
 					}
-					killApp(cmd.Context(), existingApp)
+					if err := killApp(cmd.Context(), existingApp); err != nil {
+						return err
+					}
 				}
 			}
 
@@ -143,7 +149,7 @@ func nameTextInput() (*string, error) {
 			Lines(1).
 			Validate(nameValidateFunc).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}
@@ -182,7 +188,7 @@ func commandText() (*string, error) {
 			Lines(1).
 			Validate(commandValidateFunc).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}
@@ -196,47 +202,53 @@ func commandValidateFunc(value string) error {
 	return nil
 }
 
-func createAndRunApp(ctx context.Context, name string, mode common.RunMode, command string, skipLogs bool) error {
-	util.DebugLog("Starting: %s with mode: %s and command: %s", name, string(mode), command)
+const (
+	// app directories hold the app's environment and logs, keep them private to the user
+	appDirPerm  = 0o700
+	appFilePerm = 0o600
+)
+
+// createApp (re)creates the app directory with empty log files and the app config
+func createApp(name string, mode common.RunMode, command string) (*apps.App, error) {
+	// the app directory is wiped below, an empty or invalid name would wipe
+	// the whole runapp directory (or escape it)
+	if len(name) == 0 {
+		return nil, fmt.Errorf("name must not be empty")
+	}
+	if err := nameValidateFunc(name); err != nil {
+		return nil, err
+	}
 
 	cwd, err := os.Getwd()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	homeDir, err := util.HomeDirPath()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	runDir := path.Join(homeDir, name)
 	if err := os.RemoveAll(runDir); err != nil {
-		return err
+		return nil, err
 	}
 
-	if err := os.MkdirAll(runDir, os.ModePerm); err != nil {
-		return err
+	if err := os.MkdirAll(runDir, appDirPerm); err != nil {
+		return nil, err
 	}
 
 	stdoutPath := path.Join(runDir, common.FileStdOut)
-	stdoutFile, err := os.Create(stdoutPath)
-	if err != nil {
-		return err
-	}
-	if err := stdoutFile.Close(); err != nil {
-		return err
+	if err := createEmptyFile(stdoutPath); err != nil {
+		return nil, err
 	}
 
 	stdErrPath := path.Join(runDir, common.FileStdErr)
-	stderrFile, err := os.Create(stdErrPath)
-	if err != nil {
-		return err
-	}
-	if err := stderrFile.Close(); err != nil {
-		return err
+	if err := createEmptyFile(stdErrPath); err != nil {
+		return nil, err
 	}
 
-	app := apps.App{
+	app := &apps.App{
 		Name:       name,
 		Mode:       mode,
 		Status:     common.AppStatusStarting,
@@ -250,33 +262,36 @@ func createAndRunApp(ctx context.Context, name string, mode common.RunMode, comm
 	}
 
 	if err := app.SaveToFile(); err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+func createEmptyFile(name string) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, appFilePerm)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func createAndRunApp(ctx context.Context, name string, mode common.RunMode, command string, skipLogs bool) error {
+	util.DebugLog("Starting: %s with mode: %s and command: %s", name, string(mode), command)
+
+	app, err := createApp(name, mode, command)
+	if err != nil {
 		return err
 	}
 
-	cmd := exec.Command(os.Args[0], "background", name)
-	cmd.Env = os.Environ()
-
-	if util.IsDebug() {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-	} else {
-		cmd.Stdout = nil
-		cmd.Stderr = nil
-	}
-
-	cmd.Stdin = nil
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setsid: true, // start new session
-	}
-
-	if err := cmd.Start(); err != nil {
+	pid, err := startBackground(name)
+	if err != nil {
 		return err
 	}
 
-	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, cmd.Process.Pid))
+	fmt.Println(tml.Sprintf("<italic>%s</italic> started with PID: %d", app.Name, pid))
 
 	if skipLogs {
 		return nil
 	}
-	return viewLogs(ctx, app, logs.AllLogs)
+	return viewLogs(ctx, *app, logs.AllLogs)
 }

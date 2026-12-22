@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/liamg/tml"
 
 	"github.com/0xB1a60/runapp/internal/apps"
@@ -46,7 +46,7 @@ func NamePickerWithValidator(validate func([]apps.App, string) error) (*string, 
 				return validate(list, s)
 			}).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}

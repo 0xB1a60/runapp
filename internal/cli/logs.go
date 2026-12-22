@@ -86,61 +86,70 @@ func viewLogs(ctx context.Context, app apps.App, logType logs.LogType) error {
 	}
 
 	fmt.Println(tml.Sprintf("<yellow>▶ Streaming logs for app: %s. You can stop the streaming with CTRL+C, the process won't be interrupted</yellow>", app.Name))
-	logStream, err := logs.Stream(ctx, app, logType)
-	if err != nil {
-		return err
-	}
 
 	ctx, cancelFunc := context.WithCancel(ctx)
 	defer cancelFunc()
 
+	stream := logs.Stream(ctx, app, logType)
+
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	statusTick := ticker.C
 
-	go func() {
-		for {
-			select {
-			case <-ticker.C:
-				if app, err := apps.Get(app.Name); err == nil {
-					if !app.IsRunning() {
-						var msg string
-						if app.ExitCode == nil {
-							if app.Status == common.AppStatusFailed {
-								msg = tml.Sprintf("<red>Process completed with status: %s</red>", common.AppStatusPretty[app.Status])
-							} else {
-								msg = tml.Sprintf("<green>Process completed with status: %s</green>", common.AppStatusPretty[app.Status])
-							}
-						} else {
-							if app.Status == common.AppStatusFailed {
-								msg = tml.Sprintf("<red>Process completed with status: %s (%d)</red>", common.AppStatusPretty[app.Status], *app.ExitCode)
-							} else {
-								msg = tml.Sprintf("<green>Process completed with status: %s (%d)</green>", common.AppStatusPretty[app.Status], *app.ExitCode)
-							}
-						}
-						fmt.Println(msg)
-						cancelFunc()
-						continue
-					}
-				} else {
-					if errors.Is(err, apps.ErrNotFound) {
-						util.DebugLog("app does not exist anymore")
-						fmt.Fprintln(os.Stderr, tml.Sprintf("<red>%s</red>", "app was removed"))
-						cancelFunc()
-						continue
-					}
+	// printed once the remaining logs of the finished app are printed
+	var completedMsg string
+	var waitedForResult bool
+
+	for {
+		select {
+		case <-statusTick:
+			current, err := apps.Get(app.Name)
+			if err != nil {
+				if errors.Is(err, apps.ErrNotFound) {
+					util.DebugLog("app does not exist anymore")
+					fmt.Fprintln(os.Stderr, tml.Sprintf("<red>%s</red>", "app was removed"))
+					return nil
 				}
-			case log := <-logStream:
-				if log.IsErr {
-					fmt.Fprintln(os.Stderr, tml.Sprintf("<red>%s</red>", log.Value)) // no lint // handling this error is not needed
-					continue
-				}
-				fmt.Println(log.Value)
-			case <-ctx.Done():
-				return
+				util.DebugLog("failed to read app status: %v", err)
+				continue
 			}
+			if current.IsRunning() {
+				continue
+			}
+			if current.ExitCode == nil && !waitedForResult {
+				// the process is gone but its result is not recorded yet (the background process
+				// records it right after the app exits): give it one more tick
+				waitedForResult = true
+				continue
+			}
+			completedMsg = formatCompleted(current)
+			statusTick = nil
+			stream.Finish()
+		case log, ok := <-stream.Logs:
+			if !ok {
+				if completedMsg != "" {
+					fmt.Println(completedMsg)
+				}
+				return nil
+			}
+			if log.IsErr {
+				fmt.Fprintln(os.Stderr, tml.Sprintf("<red>%s</red>", log.Value)) // no lint // handling this error is not needed
+				continue
+			}
+			fmt.Println(log.Value)
+		case <-ctx.Done():
+			return nil
 		}
-	}()
+	}
+}
 
-	<-ctx.Done()
-	return nil
+func formatCompleted(app *apps.App) string {
+	status := common.AppStatusPretty[app.Status]
+	if app.ExitCode != nil {
+		status = fmt.Sprintf("%s (%d)", status, *app.ExitCode)
+	}
+	if app.Status == common.AppStatusFailed {
+		return tml.Sprintf("<red>Process completed with status: %s</red>", status)
+	}
+	return tml.Sprintf("<green>Process completed with status: %s</green>", status)
 }

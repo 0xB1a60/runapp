@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,7 +12,7 @@ import (
 
 // --- helper function for resetting the cached debug value ---
 func resetCachedDebug() {
-	cachedDebug = nil
+	cachedDebug.Store(nil)
 }
 
 func TestIsDebug(t *testing.T) {
@@ -91,4 +92,17 @@ func TestDebugLog(t *testing.T) {
 		output := buf.String()
 		require.Equal(t, "", strings.TrimSpace(output), "expected no debug log output")
 	})
+}
+
+func TestIsDebug_ConcurrentCalls(t *testing.T) {
+	resetCachedDebug()
+	t.Setenv("DEBUG", "true")
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			require.True(t, IsDebug())
+		})
+	}
+	wg.Wait()
 }

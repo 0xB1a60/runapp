@@ -27,5 +27,6 @@ func formatStatus(val common.AppStatus, exitCode *int) string {
 	case common.AppStatusStarting:
 		return tml.Sprintf("<yellow>Starting</yellow>")
 	}
-	panic("unreachable")
+	// unknown status (e.g. an edited or corrupted config): show it rather than crash
+	return string(val)
 }

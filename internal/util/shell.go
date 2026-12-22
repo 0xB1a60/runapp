@@ -2,47 +2,32 @@ package util
 
 import (
 	"os"
-	"strings"
+	"path/filepath"
 )
 
-var posixShells = map[string]struct{}{
-	"/usr/bin/sh": {},
-	"/bin/sh":     {},
+const defaultShell = "/bin/sh"
 
-	"/usr/bin/ash": {},
-	"/bin/ash":     {},
-
-	"/usr/bin/bash": {},
-	"/bin/bash":     {},
-
-	"/usr/bin/dash": {},
-	"/bin/dash":     {},
-
-	"/usr/bin/zsh": {},
-	"/bin/zsh":     {},
-
-	"/usr/bin/ksh": {},
-	"/bin/ksh":     {},
-
-	"/usr/bin/fish": {},
-	"/bin/fish":     {},
-
-	"/usr/bin/tcsh": {},
-	"/bin/tcsh":     {},
-
-	"/usr/bin/csh": {},
-	"/bin/csh":     {},
+// knownShells are the shell names that understand "<shell> -c <command>"
+var knownShells = map[string]struct{}{
+	"sh":   {},
+	"ash":  {},
+	"bash": {},
+	"dash": {},
+	"zsh":  {},
+	"ksh":  {},
+	"fish": {},
+	"tcsh": {},
+	"csh":  {},
 }
 
+// GetShellArgs returns the shell invocation used to run a command: the user's $SHELL
+// when it is a known shell (wherever it is installed), /bin/sh otherwise
 func GetShellArgs() []string {
-	for _, env := range os.Environ() {
-		parts := strings.Split(env, "=")
-		if len(parts) > 1 && parts[0] == "SHELL" {
-			if _, ok := posixShells[parts[1]]; ok {
-				return []string{parts[1], "-c"}
-			}
-			break
+	shell := os.Getenv("SHELL")
+	if filepath.IsAbs(shell) {
+		if _, ok := knownShells[filepath.Base(shell)]; ok {
+			return []string{shell, "-c"}
 		}
 	}
-	return nil
+	return []string{defaultShell, "-c"}
 }
