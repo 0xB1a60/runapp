@@ -64,7 +64,7 @@ func buildRemoveCmd() *cobra.Command {
 				doRemove, err := tui.OnBool("App is already running, do you want to remove it?")
 				if err != nil {
 					util.DebugLog("failed to create remove confirmation")
-					return errors.New(tml.Sprintf("app is running and cannot be removed. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
+					return fmt.Errorf("%s", tml.Sprintf("app is running and cannot be removed. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
 				}
 				if !doRemove {
 					return nil

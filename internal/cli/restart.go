@@ -69,7 +69,7 @@ func buildRestartCmd() *cobra.Command {
 				doRestart, err := tui.OnBool("App is already running, do you want to restart it?")
 				if err != nil {
 					util.DebugLog("failed to create restart confirmation")
-					return errors.New(tml.Sprintf("app is running and cannot be restarted. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
+					return fmt.Errorf("%s", tml.Sprintf("app is running and cannot be restarted. Use <magenta>runapp kill %s</magenta> to stop it", app.Name))
 				}
 				if !doRestart {
 					return nil

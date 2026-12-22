@@ -36,7 +36,7 @@ func collectChildren(proc *process.Process) ([]*process.Process, error) {
 }
 
 // ErrKillTimeout is returned when the process or one of its children survived the signal
-var ErrKillTimeout = errors.New("process did not exit in time")
+var ErrKillTimeout = fmt.Errorf("process did not exit in time")
 
 // killWaitTimeout is how long to wait for the processes to exit after signaling them
 var killWaitTimeout = 10 * time.Second

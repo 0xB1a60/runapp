@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"errors"
+	"fmt"
 	"os"
 	"testing"
 
@@ -30,5 +30,5 @@ func TestIsNoTTY(t *testing.T) {
 	require.Empty(t, value)
 
 	require.False(t, IsNoTTY(nil))
-	require.False(t, IsNoTTY(errors.New("boom")))
+	require.False(t, IsNoTTY(fmt.Errorf("boom")))
 }

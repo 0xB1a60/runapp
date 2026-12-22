@@ -2,7 +2,6 @@ package util
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -25,13 +24,13 @@ func ProcessIdentity(pid int) (string, error) {
 	// the command name (2nd field) is in parentheses and may contain spaces or parentheses
 	end := bytes.LastIndexByte(stat, ')')
 	if end < 0 {
-		return "", errors.New("malformed stat")
+		return "", fmt.Errorf("malformed stat")
 	}
 	// fields after the command name start with the 3rd field, the start time is the 22nd
 	fields := strings.Fields(string(stat[end+1:]))
 	const startTimeIdx = 22 - 3
 	if len(fields) <= startTimeIdx {
-		return "", errors.New("malformed stat")
+		return "", fmt.Errorf("malformed stat")
 	}
 
 	return strings.TrimSpace(string(bootID)) + ":" + fields[startTimeIdx], nil

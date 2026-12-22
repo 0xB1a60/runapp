@@ -102,7 +102,7 @@ func buildRunCmd() *cobra.Command {
 					doRestart, err := tui.OnBool("App is already running, do you want to kill it?")
 					if err != nil {
 						util.DebugLog("failed to create run confirmation")
-						return errors.New(tml.Sprintf("app is already running. Use <magenta>runapp kill %s</magenta> to stop it", appName))
+						return fmt.Errorf("%s", tml.Sprintf("app is already running. Use <magenta>runapp kill %s</magenta> to stop it", appName))
 					}
 					if !doRestart {
 						return nil
@@ -213,7 +213,7 @@ func createApp(name string, mode common.RunMode, command string) (*apps.App, err
 	// the app directory is wiped below, an empty or invalid name would wipe
 	// the whole runapp directory (or escape it)
 	if len(name) == 0 {
-		return nil, errors.New("name must not be empty")
+		return nil, fmt.Errorf("name must not be empty")
 	}
 	if err := nameValidateFunc(name); err != nil {
 		return nil, err

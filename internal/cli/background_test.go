@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -127,7 +128,7 @@ func TestMarkFinished_DoesNotOverwriteANewerRun(t *testing.T) {
 	oldRun := *app
 	oldRun.Status = common.AppStatusRunning
 	oldRun.PID = 1111
-	markFinished(&oldRun, errors.New("signal: terminated"))
+	markFinished(&oldRun, fmt.Errorf("signal: terminated"))
 
 	saved := savedApp(t, app.Name)
 	require.Equal(t, 2222, saved.PID)

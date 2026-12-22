@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -54,7 +54,7 @@ func TestCreateApp_IsPrivateToTheUser(t *testing.T) {
 
 func TestWriteStdErr_CreatesPrivateFile(t *testing.T) {
 	name := filepath.Join(t.TempDir(), common.FileStdErr)
-	writeStdErr(name, errors.New("boom"))
+	writeStdErr(name, fmt.Errorf("boom"))
 
 	info, err := os.Stat(name)
 	require.NoError(t, err)

@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +35,7 @@ func TestInstallService_ReportsFailingCommand(t *testing.T) {
 
 	err := installService(svcPath, "content", func(command string) error {
 		if command == enableStartSvcCmd {
-			return errors.New("exit status 1")
+			return fmt.Errorf("exit status 1")
 		}
 		return nil
 	})
