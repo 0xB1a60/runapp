@@ -1,8 +1,10 @@
 package util
 
 import (
+	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -39,4 +41,16 @@ func TestKill_RejectsNonPositivePid(t *testing.T) {
 		require.Error(t, SoftKill(pid))
 		require.Error(t, ForceKill(pid))
 	}
+}
+
+func TestProcessAlive(t *testing.T) {
+	pid := os.Getpid()
+	now := time.Now()
+	dayAgo := now.Add(-24 * time.Hour)
+
+	require.True(t, ProcessAlive(pid, nil))
+	require.True(t, ProcessAlive(pid, &now))
+	require.False(t, ProcessAlive(pid, &dayAgo), "a process created after startedAt reuses the pid")
+	require.False(t, ProcessAlive(999999, &now))
+	require.False(t, ProcessAlive(-1, nil))
 }

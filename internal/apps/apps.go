@@ -48,7 +48,7 @@ func (app *App) SaveToFile() error {
 
 // because runapp is daemon-less sometimes processes will be killed from the outside and runapp will show them as running
 func (app *App) checkAndCorrectStatus() {
-	if app.Status == common.AppStatusRunning && !util.PidExists(app.PID) {
+	if app.Status == common.AppStatusRunning && !util.ProcessAlive(app.PID, app.StartedAt) {
 		app.Status = common.AppStatusFailed
 		if app.ExitCode != nil && *app.ExitCode == 0 {
 			app.Status = common.AppStatusSuccess
