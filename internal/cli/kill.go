@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/charmbracelet/huh/spinner"
 	"github.com/liamg/tml"
@@ -68,7 +67,9 @@ func buildKillCmd() *cobra.Command {
 				return fmt.Errorf("app is not running")
 			}
 
-			killApp(cmd.Context(), app)
+			if err := killApp(cmd.Context(), app); err != nil {
+				return err
+			}
 			fmt.Println(tml.Sprintf("<green>App successfully killed 💀</green>"))
 			return nil
 		},
@@ -76,27 +77,10 @@ func buildKillCmd() *cobra.Command {
 	return cmd
 }
 
-func killApp(ctx context.Context, app *apps.App) {
+func killApp(ctx context.Context, app *apps.App) error {
+	var killErr error
 	actionFunc := func() {
-		done := make(chan error)
-		go func() {
-			done <- util.SoftKill(app.PID)
-		}()
-
-		select {
-		case err := <-done:
-			if err != nil {
-				util.DebugLog("Failed to stop app: %v", err)
-			}
-			util.DebugLog("app stopped")
-		case <-time.After(time.Second * 10):
-			util.DebugLog("force killing app")
-			if err := util.ForceKill(app.PID); err != nil {
-				util.DebugLog("failed to force kill app: %v", err)
-			}
-			util.DebugLog("app force killed")
-		case <-ctx.Done():
-		}
+		killErr = stopProcess(ctx, app.PID)
 	}
 
 	err := spinner.New().
@@ -108,6 +92,38 @@ func killApp(ctx context.Context, app *apps.App) {
 		fmt.Println("Killing app....")
 		actionFunc()
 	}
+	return killErr
+}
+
+// stopProcess asks the process (and its children) to terminate and kills them if they do not exit in time
+func stopProcess(ctx context.Context, pid int) error {
+	if pid <= 0 {
+		util.DebugLog("app has no process yet, nothing to stop")
+		return nil
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- util.SoftKill(pid)
+	}()
+
+	select {
+	case err := <-done:
+		if err == nil {
+			util.DebugLog("app stopped")
+			return nil
+		}
+		util.DebugLog("failed to stop app: %v", err)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	util.DebugLog("force killing app")
+	if err := util.ForceKill(pid); err != nil {
+		return fmt.Errorf("failed to kill app: %w", err)
+	}
+	util.DebugLog("app force killed")
+	return nil
 }
 
 func namePickerValidator(list []apps.App, appName string) error {

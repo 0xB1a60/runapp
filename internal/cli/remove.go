@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/0xB1a60/runapp/internal/util"
 	"github.com/charmbracelet/huh"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
@@ -14,6 +13,7 @@ import (
 	"github.com/0xB1a60/runapp/internal/apps"
 	"github.com/0xB1a60/runapp/internal/common"
 	"github.com/0xB1a60/runapp/internal/tui"
+	"github.com/0xB1a60/runapp/internal/util"
 )
 
 func buildRemoveCmd() *cobra.Command {
@@ -70,7 +70,9 @@ func buildRemoveCmd() *cobra.Command {
 				if !doRemove {
 					return nil
 				}
-				killApp(cmd.Context(), app)
+				if err := killApp(cmd.Context(), app); err != nil {
+					return err
+				}
 			}
 			return os.RemoveAll(app.ConfigPath)
 		},

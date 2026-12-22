@@ -7,12 +7,12 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
 
 	"github.com/0xB1a60/runapp/internal/apps"
 	"github.com/0xB1a60/runapp/internal/common"
+	"github.com/0xB1a60/runapp/internal/logs"
 	"github.com/0xB1a60/runapp/internal/tui"
 	"github.com/0xB1a60/runapp/internal/util"
 )
@@ -74,7 +74,9 @@ func buildRestartCmd() *cobra.Command {
 				if !doRestart {
 					return nil
 				}
-				killApp(cmd.Context(), app)
+				if err := killApp(cmd.Context(), app); err != nil {
+					return err
+				}
 			}
 
 			app.Status = common.AppStatusStarting

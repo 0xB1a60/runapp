@@ -109,7 +109,9 @@ func buildRunCmd() *cobra.Command {
 					if !doRestart {
 						return nil
 					}
-					killApp(cmd.Context(), existingApp)
+					if err := killApp(cmd.Context(), existingApp); err != nil {
+						return err
+					}
 				}
 			}
 

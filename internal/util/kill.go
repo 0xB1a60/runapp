@@ -3,6 +3,8 @@ package util
 import (
 	"errors"
 	"fmt"
+	"os"
+	"slices"
 	"syscall"
 	"time"
 
@@ -33,6 +35,12 @@ func collectChildren(proc *process.Process) ([]*process.Process, error) {
 	return allChildren, nil
 }
 
+// ErrKillTimeout is returned when the process or one of its children survived the signal
+var ErrKillTimeout = errors.New("process did not exit in time")
+
+// killWaitTimeout is how long to wait for the processes to exit after signaling them
+var killWaitTimeout = 10 * time.Second
+
 func killProcessAndChildren(pid int, signal syscall.Signal) error {
 	if pid <= 0 {
 		return fmt.Errorf("invalid pid %d", pid)
@@ -40,6 +48,9 @@ func killProcessAndChildren(pid int, signal syscall.Signal) error {
 
 	root, err := process.NewProcess(int32(pid))
 	if err != nil {
+		if errors.Is(err, process.ErrorProcessNotRunning) {
+			return nil // already gone
+		}
 		return err
 	}
 
@@ -52,7 +63,7 @@ func killProcessAndChildren(pid int, signal syscall.Signal) error {
 
 	var multiErr error
 	for _, proc := range allProcesses {
-		if err := proc.SendSignal(signal); err != nil {
+		if err := proc.SendSignal(signal); err != nil && !isProcessGone(err) {
 			multiErr = errors.Join(multiErr, err)
 		}
 	}
@@ -60,7 +71,7 @@ func killProcessAndChildren(pid int, signal syscall.Signal) error {
 		return multiErr
 	}
 
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(killWaitTimeout)
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 
@@ -68,25 +79,36 @@ func killProcessAndChildren(pid int, signal syscall.Signal) error {
 		select {
 		case <-timeout:
 			DebugLog("killProcessAndChildren: waiting for pid and children death timeout exceeded")
-			return nil
+			return ErrKillTimeout
 		case <-ticker.C:
-			var exist = false
-			for _, proc := range allProcesses {
-				if PidExists(int(proc.Pid)) {
-					exist = true
-					break
-				}
+			if !anyAlive(allProcesses) {
+				return nil
 			}
-			if exist {
-				time.Sleep(50 * time.Millisecond)
-				continue
-			}
-			return nil
 		}
 	}
 }
 
-// SoftKill sends a SIGTERM signal to the process and its children
+// isProcessGone reports whether a signal failed only because the process already exited
+func isProcessGone(err error) bool {
+	return errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.ESRCH)
+}
+
+func anyAlive(procs []*process.Process) bool {
+	for _, proc := range procs {
+		if !PidExists(int(proc.Pid)) {
+			continue
+		}
+		// a zombie has exited already, it is only waiting to be reaped by its parent
+		if status, err := proc.Status(); err == nil && slices.Contains(status, process.Zombie) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// SoftKill sends a SIGTERM signal to the process and its children and waits for them to exit,
+// it returns ErrKillTimeout if any of them is still alive after the wait
 func SoftKill(pid int) error {
 	return killProcessAndChildren(pid, syscall.SIGTERM)
 }
