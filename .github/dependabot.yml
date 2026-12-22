@@ -6,10 +6,20 @@ updates:
       interval: "daily"
     commit-message:
       prefix: "deps"
+    groups:
+      go-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
-    directory: "/.github/workflows"
+    directory: "/"
     schedule:
       interval: "daily"
     commit-message:
       prefix: "actions"
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
