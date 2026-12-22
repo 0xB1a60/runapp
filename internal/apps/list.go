@@ -28,7 +28,6 @@ func List() ([]App, error) {
 	}
 
 	res := make([]App, 0, len(files))
-	idx := make(map[string]App, len(files))
 
 	var mu sync.Mutex
 	var g errgroup.Group
@@ -38,6 +37,11 @@ func List() ([]App, error) {
 			g.Go(func() error {
 				configContent, err := os.ReadFile(path.Join(homeDir, f.Name(), common.FileConfig))
 				if err != nil {
+					if os.IsNotExist(err) {
+						// not an app (yet): the directory is being created or is unrelated
+						util.DebugLog("skipping %s: no config", f.Name())
+						return nil
+					}
 					return err
 				}
 
@@ -49,7 +53,6 @@ func List() ([]App, error) {
 
 				mu.Lock()
 				res = append(res, app)
-				idx[app.Name] = app
 				mu.Unlock()
 				return nil
 			})

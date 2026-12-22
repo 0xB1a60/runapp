@@ -5,9 +5,10 @@ import (
 	"os"
 	"path"
 
+	"github.com/bytedance/sonic"
+
 	"github.com/0xB1a60/runapp/internal/common"
 	"github.com/0xB1a60/runapp/internal/util"
-	"github.com/bytedance/sonic"
 )
 
 var (
