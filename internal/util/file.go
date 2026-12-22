@@ -52,9 +52,10 @@ func WriteFile(name string, data []byte) (err error) {
 	return os.Rename(f.Name(), name)
 }
 
-// ResolvePath resolves a path, expanding the home directory if it starts with "~"
+// ResolvePath resolves a path, expanding the home directory if it is "~" or starts with "~/"
+// ("~user" paths are left alone, they refer to another user's home directory)
 func ResolvePath(path string) (string, error) {
-	if strings.HasPrefix(path, "~") {
+	if path == "~" || strings.HasPrefix(path, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err

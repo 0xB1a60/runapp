@@ -47,3 +47,23 @@ func TestWriteFile_ReadersNeverSeePartialContent(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1, "temporary files must not be left behind")
 }
+
+func TestResolvePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	tests := map[string]string{
+		"~":            home,
+		"~/":           home,
+		"~/a/b":        filepath.Join(home, "a", "b"),
+		"~other/a":     "~other/a",
+		"/abs/./path/": "/abs/path",
+		"rel/../file":  "file",
+		"/tmp/~/file":  "/tmp/~/file",
+	}
+	for in, want := range tests {
+		got, err := ResolvePath(in)
+		require.NoError(t, err)
+		require.Equal(t, want, got, in)
+	}
+}
