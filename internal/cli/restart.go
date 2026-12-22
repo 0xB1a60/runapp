@@ -79,18 +79,7 @@ func buildRestartCmd() *cobra.Command {
 				}
 			}
 
-			app.Status = common.AppStatusStarting
-			app.ExitCode = nil
-			app.PID = -1
-			if err := app.SaveToFile(); err != nil {
-				return err
-			}
-
-			if err := os.Remove(app.StderrPath); err != nil {
-				return err
-			}
-
-			if err := os.Remove(app.StdoutPath); err != nil {
+			if err := prepareRestart(app); err != nil {
 				return err
 			}
 
@@ -106,6 +95,21 @@ func buildRestartCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&skipLogs, "skip-logs", false, "skip logs streaming after restart")
 	return cmd
+}
+
+// prepareRestart clears the logs and the state of the previous run
+func prepareRestart(app *apps.App) error {
+	// the logs may be gone already (e.g. the previous run failed early or they were deleted)
+	for _, logPath := range []string{app.StderrPath, app.StdoutPath} {
+		if err := os.Remove(logPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+
+	app.Status = common.AppStatusStarting
+	app.ExitCode = nil
+	app.PID = -1
+	return app.SaveToFile()
 }
 
 func runApp(app apps.App) error {
