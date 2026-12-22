@@ -3,9 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"strings"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 )
 
 var (
@@ -28,7 +27,7 @@ func ResolveFlagsOrPrompt(values ...FlagOrPromptEntry) error {
 				if errors.Is(err, huh.ErrUserAborted) {
 					return ErrStop
 				}
-				if strings.Contains(err.Error(), "could not open a new TTY") {
+				if IsNoTTY(err) {
 					if err := value.ValidateFunc(value.Value); err != nil {
 						return err
 					}

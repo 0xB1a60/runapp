@@ -4,9 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
 
@@ -138,7 +137,7 @@ func buildRemoveManyCmd() *cobra.Command {
 
 			value, err := appStatusCategorySelect(hasSuccess, hasFailed)
 			if err != nil {
-				if errors.Is(err, huh.ErrUserAborted) || strings.Contains(err.Error(), "could not open a new TTY") {
+				if errors.Is(err, huh.ErrUserAborted) || tui.IsNoTTY(err) {
 					util.DebugLog("error while selecting app status category: %s", err)
 					return nil
 				}
@@ -176,7 +175,7 @@ func appStatusCategorySelect(hasSuccess bool, hasFailed bool) (*common.AppStatus
 			Title("Please select app status?").
 			Options(options...).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}

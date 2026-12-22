@@ -8,7 +8,7 @@ import (
 	"path"
 	"regexp"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/liamg/tml"
 	"github.com/spf13/cobra"
@@ -149,7 +149,7 @@ func nameTextInput() (*string, error) {
 			Lines(1).
 			Validate(nameValidateFunc).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func commandText() (*string, error) {
 			Lines(1).
 			Validate(commandValidateFunc).
 			Value(&value),
-	)).WithTheme(huh.ThemeBase())
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase))
 	if err := form.Run(); err != nil {
 		return nil, err
 	}
