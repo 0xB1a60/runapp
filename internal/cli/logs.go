@@ -98,6 +98,7 @@ func viewLogs(ctx context.Context, app apps.App, logType logs.LogType) error {
 
 	// printed once the remaining logs of the finished app are printed
 	var completedMsg string
+	var waitedForResult bool
 
 	for {
 		select {
@@ -113,6 +114,12 @@ func viewLogs(ctx context.Context, app apps.App, logType logs.LogType) error {
 				continue
 			}
 			if current.IsRunning() {
+				continue
+			}
+			if current.ExitCode == nil && !waitedForResult {
+				// the process is gone but its result is not recorded yet (the background process
+				// records it right after the app exits): give it one more tick
+				waitedForResult = true
 				continue
 			}
 			completedMsg = formatCompleted(current)
