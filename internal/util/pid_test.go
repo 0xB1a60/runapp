@@ -26,4 +26,17 @@ func TestPidExists(t *testing.T) {
 		fakePid := 999999 // unlikely to be real
 		require.False(t, PidExists(fakePid), "expected PidExists to return false for nonexistent PID")
 	})
+
+	t.Run("non-positive pids should return false", func(t *testing.T) {
+		for _, pid := range []int{0, -1, -2} {
+			require.False(t, PidExists(pid), "pid %d", pid)
+		}
+	})
+}
+
+func TestKill_RejectsNonPositivePid(t *testing.T) {
+	for _, pid := range []int{0, -1} {
+		require.Error(t, SoftKill(pid))
+		require.Error(t, ForceKill(pid))
+	}
 }

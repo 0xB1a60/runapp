@@ -6,6 +6,12 @@ import (
 )
 
 func PidExists(pid int) bool {
+	// kill(0) and kill(-1) address the process group / every process,
+	// they say nothing about a single pid (apps are stored with PID -1 until started)
+	if pid <= 0 {
+		return false
+	}
+
 	// Signal 0 does not actually send a signal
 	err := syscall.Kill(pid, 0)
 	if err == nil {

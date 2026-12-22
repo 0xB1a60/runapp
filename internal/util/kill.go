@@ -2,6 +2,7 @@ package util
 
 import (
 	"errors"
+	"fmt"
 	"syscall"
 	"time"
 
@@ -33,6 +34,10 @@ func collectChildren(proc *process.Process) ([]*process.Process, error) {
 }
 
 func killProcessAndChildren(pid int, signal syscall.Signal) error {
+	if pid <= 0 {
+		return fmt.Errorf("invalid pid %d", pid)
+	}
+
 	root, err := process.NewProcess(int32(pid))
 	if err != nil {
 		return err
