@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -59,4 +60,25 @@ func TestHasAny_IgnoresDirectoriesWithoutConfig(t *testing.T) {
 	has, err := HasAny()
 	require.NoError(t, err)
 	require.False(t, has)
+}
+
+func TestList_SortIsDeterministic(t *testing.T) {
+	setupHome(t)
+
+	now := time.Now()
+	older := now.Add(-time.Hour)
+
+	// not started yet (nil StartedAt) first, ordered by name, then newest first
+	saveApp(t, App{Name: "c-starting", Status: common.AppStatusStarting, PID: -1})
+	saveApp(t, App{Name: "a-starting", Status: common.AppStatusStarting, PID: -1})
+	saveApp(t, App{Name: "b-starting", Status: common.AppStatusStarting, PID: -1})
+	saveApp(t, App{Name: "old", Status: common.AppStatusSuccess, StartedAt: &older, ExitCode: new(0)})
+	saveApp(t, App{Name: "new", Status: common.AppStatusSuccess, StartedAt: &now, ExitCode: new(0)})
+
+	want := []string{"a-starting", "b-starting", "c-starting", "new", "old"}
+	for range 50 {
+		list, err := List()
+		require.NoError(t, err)
+		require.Equal(t, want, names(list))
+	}
 }

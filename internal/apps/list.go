@@ -63,18 +63,19 @@ func List() ([]App, error) {
 		return nil, err
 	}
 
+	// not yet started apps first, then the most recently started; ties are broken by name
 	sort.Slice(res, func(i, j int) bool {
 		pi := res[i].StartedAt
 		pj := res[j].StartedAt
-		if pi == nil {
+		switch {
+		case pi == nil && pj == nil:
+			return res[i].Name < res[j].Name
+		case pi == nil:
 			return true
-		}
-		if pj == nil {
+		case pj == nil:
 			return false
-		}
-
-		if pi.Equal(*pj) {
-			return res[i].Name < res[j].Name // tie-break by Name
+		case pi.Equal(*pj):
+			return res[i].Name < res[j].Name
 		}
 		return pi.After(*pj)
 	})
